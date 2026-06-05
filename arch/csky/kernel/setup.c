@@ -2,6 +2,7 @@
 // Copyright (C) 2018 Hangzhou C-SKY Microsystems co.,ltd.
 
 #include <linux/console.h>
+#include <linux/kernel.h>
 #include <linux/memblock.h>
 #include <linux/bootmem.h>
 #include <linux/initrd.h>
@@ -10,6 +11,7 @@
 #include <linux/start_kernel.h>
 #include <linux/dma-contiguous.h>
 #include <linux/screen_info.h>
+#include <linux/string.h>
 #include <asm/sections.h>
 #include <asm/mmu_context.h>
 #include <asm/pgalloc.h>
@@ -73,6 +75,28 @@ static void __init csky_memblock_init(void)
 	free_area_init_node(0, zone_size, min_low_pfn, NULL);
 }
 
+#ifdef CONFIG_BLK_DEV_INITRD
+static void __init parse_bootargs_initrd(void)
+{
+	const char *str;
+	unsigned long start, size;
+
+	str = strstr(boot_command_line, "initrd=");
+	if (!str)
+		return;
+
+	if (sscanf(str, "initrd=0x%lx,0x%lx", &start, &size) != 2) {
+		pr_warn("initrd= in bootargs not recognized\n");
+		return;
+	}
+
+	initrd_start = (unsigned long)__va(start);
+	initrd_end = (unsigned long)__va(start + size);
+	pr_info("initrd from bootargs: 0x%lx + 0x%lx (0x%lx)\n",
+		start, size, start + size);
+}
+#endif
+
 void __init setup_arch(char **cmdline_p)
 {
 	*cmdline_p = boot_command_line;
@@ -88,6 +112,11 @@ void __init setup_arch(char **cmdline_p)
 	init_mm.brk = (unsigned long) _end;
 
 	parse_early_param();
+
+#ifdef CONFIG_BLK_DEV_INITRD
+	if (initrd_start == 0 && initrd_end == 0)
+		parse_bootargs_initrd();
+#endif
 
 	csky_memblock_init();
 
